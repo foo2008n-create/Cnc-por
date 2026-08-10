@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>نظام تصميم الأقفال ومولد ملفات القص CNC</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- html2pdf.js للتصدير إلى PDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <!-- Three.js للتحويل والإنشاء ثلاثي الأبعاد -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap');
+        body { font-family: 'Tajawal', sans-serif; }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen pb-12">
+
+    <!-- الهيدر -->
+    <header class="bg-slate-900 text-white py-4 px-6 shadow-lg mb-8">
+        <div class="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4">
+            <h1 class="text-2xl font-bold flex items-center gap-3">
+                <i class="fa-solid fa-microchip text-indigo-400"></i>
+                نظام تصميم الأقفال ومولد ملفات القص CNC
+            </h1>
+            <div class="flex flex-wrap gap-2">
+                <button onclick="exportToPDF()" class="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg text-sm font-semibold transition flex items-center gap-2">
+                    <i class="fa-solid fa-file-pdf"></i> تصدير PDF المتقدم
+                </button>
+                <button onclick="saveProject()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-semibold transition flex items-center gap-2">
+                    <i class="fa-solid fa-floppy-disk"></i> حفظ المشروع
+                </button>
+                <button onclick="openLoadModal()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-semibold transition flex items-center gap-2">
+                    <i class="fa-solid fa-folder-open"></i> استرجاع مشروع
+                </button>
+                <button onclick="exportProjectFile()" class="bg-slate-600 hover:bg-slate-500 text-white px-4 py-2 rounded-lg text-sm font-semibold transition flex items-center gap-2">
+                    <i class="fa-solid fa-file-export"></i> تصدير JSON
+                </button>
+                <label class="bg-slate-600 hover:bg-slate-500 text-white px-4 py-2 rounded-lg text-sm font-semibold transition flex items-center gap-2 cursor-pointer">
+                    <i class="fa-solid fa-file-import"></i> استيراد JSON
+                    <input type="file" accept=".json" class="hidden" onchange="importProjectFile(event)">
+                </label>
+            </div>
+        </div>
+    </header>
+
+    <!-- المحتوى الرئيسي -->
+    <main class="max-w-7xl mx-auto px-4 grid grid-cols-1 lg:grid-cols-3 gap-8">
+
+        <!-- العمود الأيمن: التحكم والقوالب والتحويل -->
+        <div class="space-y-6">
+            
+            <!-- 1. تحويل صورة 2D إلى مجسم 3D (Relief / Heightmap) -->
+            <div class="bg-white p-5 rounded-xl shadow-md border border-slate-200">
+                <h2 class="text-lg font-bold mb-4 flex items-center gap-2 text-indigo-700">
+                    <i class="fa-solid fa-cube"></i> تحويل صورة 2D إلى مجسم 3D
+                </h2>
+                <div class="space-y-3">
+                    <div>
+                        <label class="block text-xs font-bold mb-1">اختر صورة (نقش/شعار/رسم):</label>
+                        <input type="file" id="imageInput" accept="image/*" class="w-full text-xs text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold mb-1">عمق الحفر/البروز (Depth):</label>
+                        <input type="range" id="depthRange" min="1" max="30" value="10" oninput="update3DDepth()" class="w-full">
+                    </div>
+                    <button onclick="generate3DFromImage()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2 rounded-lg text-sm font-semibold transition flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-wand-magic-sparkles"></i> إنشاء المجسم 3D
+                    </button>
+                    <p class="text-[11px] text-slate-400 leading-relaxed">
+                        <i class="fa-solid fa-circle-info"></i>
+                        هذا عرض ثلاثي الأبعاد تقريبي (Heightmap) للمعاينة البصرية فقط، وليس مسار تفريز (Toolpath) قابل للتصنيع المباشر.
+                    </p>
+                </div>
+            </div>
+
+            <!-- 2. مكتبة القوالب العامة (فئات تصميم عامة - غير مرتبطة بأي علامة تجارية) -->
+            <div class="bg-white p-5 rounded-xl shadow-md border border-slate-200">
+                <h2 class="text-lg font-bold mb-4 flex items-center gap-2 text-indigo-700">
+                    <i class="fa-solid fa-layer-group"></i> مكتبة القوالب العامة
+                </h2>
+                <p class="text-[11px] text-slate-400 mb-3 leading-relaxed">
+                    قوالب ابتدائية عامة لتسريع التصميم فقط — أرقام تقديرية غير مرتبطة بأي شركة أو معيار صناعي رسمي. تحقق دائماً من المقاس الفعلي المطلوب قبل التصنيع.
+                </p>
+                <div class="space-y-2">
+                    <button onclick="applyPreset('light')" class="w-full text-right p-3 rounded-lg border hover:bg-indigo-50 border-slate-200 transition flex justify-between items-center">
+                        <div>
+                            <div class="font-bold">قفل خفيف (أبواب داخلية)</div>
+                            <div class="text-xs text-slate-500">العرض: 50mm | الارتفاع: 80mm</div>
+                        </div>
+                        <span class="text-xs bg-slate-200 px-2 py-1 rounded">خفيف</span>
+                    </button>
+                    <button onclick="applyPreset('medium')" class="w-full text-right p-3 rounded-lg border hover:bg-indigo-50 border-slate-200 transition flex justify-between items-center">
+                        <div>
+                            <div class="font-bold">قفل متوسط (أبواب رئيسية)</div>
+                            <div class="text-xs text-slate-500">العرض: 65mm | الارتفاع: 100mm</div>
+                        </div>
+                        <span class="text-xs bg-slate-200 px-2 py-1 rounded">متوسط</span>
+                    </button>
+                    <button onclick="applyPreset('heavy')" class="w-full text-right p-3 rounded-lg border hover:bg-indigo-50 border-slate-200 transition flex justify-between items-center">
+                        <div>
+                            <div class="font-bold">قفل ثقيل (بوابات / صناعي)</div>
+                            <div class="text-xs text-slate-500">العرض: 75mm | الارتفاع: 110mm</div>
+                        </div>
+                        <span class="text-xs bg-slate-200 px-2 py-1 rounded">ثقيل</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 3. ربط مكتبة مفتوحة المصدر (CDN) - مقيّد بنطاقات موثوقة فقط -->
+            <div class="bg-white p-5 rounded-xl shadow-md border border-slate-200">
+                <h2 class="text-lg font-bold mb-4 flex items-center gap-2 text-indigo-700">
+                    <i class="fa-solid fa-code"></i> ربط مكتبة مفتوحة المصدر (CDN)
+                </h2>
+                <div class="space-y-3">
+                    <input type="text" id="libUrl" placeholder="https://cdnjs.cloudflare.com/ajax/libs/.../lib.js" class="w-full p-2 border rounded-lg text-xs font-mono">
+                    <button onclick="loadExternalLibrary()" class="w-full bg-slate-800 text-white py-2 rounded-lg text-sm font-semibold hover:bg-slate-700 transition">
+                        تحميل وربط المكتبة
+                    </button>
+                    <div id="libStatus" class="text-xs text-slate-500"></div>
+                    <p class="text-[11px] text-slate-400 leading-relaxed">
+                        <i class="fa-solid fa-shield-halved"></i>
+                        لأسباب أمنية، يُسمح فقط بتحميل مكتبات من نطاقات CDN موثوقة معروفة (cdnjs, jsdelivr, unpkg). أي رابط آخر سيُرفض تلقائياً لمنع تنفيذ أكواد غير موثوقة داخل الصفحة.
+                    </p>
+                </div>
+            </div>
+
+            <!-- 4. وصف ومقاسات القطعة -->
+            <div class="bg-white p-5 rounded-xl shadow-md border border-slate-200">
+                <h2 class="text-lg font-bold mb-4 flex items-center gap-2 text-indigo-700">
+                    <i class="fa-solid fa-pen-ruler"></i> وصف ومقاسات القطعة
+                </h2>
+                <div class="space-y-3">
+                    <div>
+                        <label class="block text-xs font-bold mb-1">اسم/وصف القفل:</label>
+                        <input type="text" id="lockTitle" value="قفل مخصص" oninput="updatePreview()" class="w-full p-2 border rounded-lg text-sm">
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="block text-xs font-bold mb-1">العرض (مم):</label>
+                            <input type="number" id="lockWidth" value="60" oninput="updatePreview()" class="w-full p-2 border rounded-lg text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold mb-1">الارتفاع (مم):</label>
+                            <input type="number" id="lockHeight" value="90" oninput="updatePreview()" class="w-full p-2 border rounded-lg text-sm">
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="block text-xs font-bold mb-1">نصف قطر ثقب المفتاح (مم):</label>
+                            <input type="number" id="holeRadius" value="8" oninput="updatePreview()" class="w-full p-2 border rounded-lg text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold mb-1">نصف قطر الحواف (مم):</label>
+                            <input type="number" id="cornerRadius" value="10" oninput="updatePreview()" class="w-full p-2 border rounded-lg text-sm">
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="block text-xs font-bold mb-1">نصف قطر ثقوب التثبيت (مم):</label>
+                            <input type="number" id="mountHoleRadius" value="3" step="0.5" oninput="updatePreview()" class="w-full p-2 border rounded-lg text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold mb-1">إزاحة ثقوب التثبيت من الحافة (مم):</label>
+                            <input type="number" id="mountHoleOffset" value="8" oninput="updatePreview()" class="w-full p-2 border rounded-lg text-sm">
+                        </div>
+                    </div>
+                    <div class="checkbox-row flex items-center gap-2">
+                        <input type="checkbox" id="includeKeyway" checked onchange="updatePreview()">
+                        <label for="includeKeyway" class="text-xs font-bold">إضافة فتحة مفتاح (Keyway) بدل ثقب دائري فقط</label>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold mb-1">ملاحظات/وصف التشغيل:</label>
+                        <textarea id="lockNotes" rows="2" oninput="updatePreview()" class="w-full p-2 border rounded-lg text-sm" placeholder="أدخل تفاصيل إضافية للورشة..."></textarea>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- العمود الأيسر: المعاينة والعرض 3D وتصدير المخططات -->
+        <div class="lg:col-span-2 space-y-6">
+
+            <!-- نافذة عرض المجسم ثلاثي الأبعاد 3D -->
+            <div id="view3DCard" class="bg-slate-900 p-4 rounded-xl shadow-md border border-slate-800 hidden">
+                <div class="flex justify-between items-center mb-3 text-white">
+                    <h3 class="font-bold flex items-center gap-2"><i class="fa-solid fa-cubes text-indigo-400"></i> معاينة المجسم ثلاثي الأبعاد (3D Heightmap)</h3>
+                    <span class="text-xs bg-indigo-500/20 text-indigo-300 px-2 py-1 rounded border border-indigo-500/30">يمكنك التدوير بالماوس</span>
+                </div>
+                <div id="canvas3DContainer" class="w-full h-80 rounded-lg overflow-hidden bg-black/40"></div>
+            </div>
+
+            <!-- منطقة التقرير والمعاينة القابلة للتصدير كـ PDF -->
+            <div id="pdfArea" class="bg-white p-6 rounded-xl shadow-md border border-slate-200 space-y-6">
+                
+                <div class="flex justify-between items-center border-b pb-4">
+                    <div>
+                        <h2 id="displayTitle" class="text-xl font-bold text-slate-800">مخطط ورشة القفل</h2>
+                        <p class="text-xs text-slate-500">تاريخ الإنشاء: <span id="currentDate"></span></p>
+                    </div>
+                    <div class="text-left">
+                        <span class="bg-indigo-100 text-indigo-800 text-xs px-3 py-1 rounded-full font-bold">جاهز للقص CNC</span>
+                    </div>
+                </div>
+
+                <!-- معاينة المخطط الهندسي (SVG) -->
+                <div class="flex flex-col items-center justify-center bg-slate-50 p-6 rounded-xl border border-dashed border-slate-300">
+                    <p class="text-xs text-slate-500 mb-2">معاينة مخطط القص الفعلي (Vector Contour)</p>
+                    <div id="svgContainer" class="w-full flex justify-center">
+                        <!-- يتم إنشاؤه تلقائياً بالـ JavaScript -->
+                    </div>
+                    <div class="flex gap-4 mt-3 text-[10px] text-slate-500">
+                        <span class="flex items-center gap-1"><span class="inline-block w-3 h-0.5 bg-red-500"></span> قص خارجي</span>
+                        <span class="flex items-center gap-1"><span class="inline-block w-3 h-0.5 bg-emerald-500" style="border-top:1px dashed"></span> Keyway (قص داخلي)</span>
+                        <span class="flex items-center gap-1"><span class="inline-block w-3 h-0.5 bg-amber-500"></span> ثقوب تثبيت (حفر)</span>
+                    </div>
+                </div>
+
+                <!-- جدول التفاصيل والمقاسات -->
+                <div class="border rounded-lg overflow-hidden">
+                    <table class="w-full text-sm text-right">
+                        <thead class="bg-slate-100 border-b">
+                            <tr>
+                                <th class="p-3 font-bold">الخاصية</th>
+                                <th class="p-3 font-bold">القيمة</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y">
+                            <tr><td class="p-3 text-slate-600">العرض × الارتفاع</td><td id="tableDimensions" class="p-3 font-mono">60mm x 90mm</td></tr>
+                            <tr><td class="p-3 text-slate-600">قطر المقبض/المفتاح</td><td id="tableHole" class="p-3 font-mono">16mm</td></tr>
+                            <tr><td class="p-3 text-slate-600">تجميع الحواف (Radius)</td><td id="tableRadius" class="p-3 font-mono">10mm</td></tr>
+                            <tr><td class="p-3 text-slate-600">ثقوب التثبيت</td><td id="tableMountHoles" class="p-3 font-mono">4 × 6mm</td></tr>
+                            <tr><td class="p-3 text-slate-600">ملاحظات الورشة</td><td id="tableNotes" class="p-3">--</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+
+            </div>
+
+            <!-- خيارات تصدير ملفات القص CNC -->
+            <div class="bg-white p-5 rounded-xl shadow-md border border-slate-200 flex flex-wrap gap-4 items-center justify-between">
+                <div>
+                    <h3 class="font-bold text-slate-800">تصدير ملف القص للـ CNC</h3>
+                    <p class="text-xs text-slate-500">قم بتحميل المخطط بصيغة SVG لاستخدامها مباشرة في برامج CNC مثل Vectric Aspire و ArtCAM.</p>
+                </div>
+                <button onclick="downloadCutFile()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-3 rounded-lg font-bold text-sm transition flex items-center gap-2">
+                    <i class="fa-solid fa-download"></i> تحميل ملف القص (.SVG)
+                </button>
+            </div>
+
+        </div>
+
+    </main>
+
+    <!-- نافذة استرجاع المشاريع (Modal) -->
+    <div id="loadModal" class="fixed inset-0 bg-black/50 backdrop-blur-sm hidden flex items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-xl shadow-2xl max-w-md w-full p-6 space-y-4">
+            <div class="flex justify-between items-center border-b pb-2">
+                <h3 class="font-bold text-lg">المشاريع المحفوظة</h3>
+                <button onclick="closeLoadModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-xl"></i></button>
+            </div>
+            <p class="text-[11px] text-slate-400 -mt-2">محفوظة في متصفحك الحالي فقط. استخدم "تصدير JSON" لنسخة احتياطية تنقلها بين الأجهزة.</p>
+            <div id="projectList" class="space-y-2 max-h-60 overflow-y-auto">
+                <!-- يتم تعبئته ديناميكياً -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Script Logic -->
+    <script>
+        document.getElementById('currentDate').innerText = new Date().toLocaleDateString('ar-SA');
+
+        // --- 1. تحديث المعاينة والمخطط ---
+        function updatePreview() {
+            const title = document.getElementById('lockTitle').value || 'قفل مخصص';
+            const width = parseFloat(document.getElementById('lockWidth').value) || 60;
+            const height = parseFloat(document.getElementById('lockHeight').value) || 90;
+            const holeR = parseFloat(document.getElementById('holeRadius').value) || 8;
+            const cornerR = parseFloat(document.getElementById('cornerRadius').value) || 0;
+            const mountR = parseFloat(document.getElementById('mountHoleRadius').value) || 3;
+            const mountOffset = parseFloat(document.getElementById('mountHoleOffset').value) || 8;
+            const includeKeyway = document.getElementById('includeKeyway').checked;
+            const notes = document.getElementById('lockNotes').value || 'لا يوجد';
+
+            document.getElementById('displayTitle').innerText = title;
+            document.getElementById('tableDimensions').innerText = `${width}mm × ${height}mm`;
+            document.getElementById('tableHole').innerText = `${holeR * 2}mm`;
+            document.getElementById('tableRadius').innerText = `${cornerR}mm`;
+            document.getElementById('tableMountHoles').innerText = `4 × ${mountR * 2}mm`;
+            document.getElementById('tableNotes').innerText = notes;
+
+            document.getElementById('svgContainer').innerHTML = buildLockSVG({
+                width, height, holeR, cornerR, mountR, mountOffset, includeKeyway
+            });
+        }
+
+        // بناء مخطط SVG لقفل حقيقي: جسم + (ثقب دائري أو فتحة مفتاح Keyway) + ثقوب تثبيت 4 زوايا
+        function buildLockSVG({ width, height, holeR, cornerR, mountR, mountOffset, includeKeyway }) {
+            const svgWidth = width * 3;
+            const svgHeight = height * 3;
+            const cx = width / 2;
+            const cy = height / 2;
+
+            // فتحة المفتاح الكلاسيكية (Keyway): مسار واحد متصل (دائرة + مستطيل ملحومين هندسياً)
+            // بدل رسم شكلين منفصلين متراكبين، نحسب نقاط التماس (Tangent Points) بين الدائرة والمستطيل
+            // ونبني مسار SVG واحد مغلق - هذا ضروري لملفات القص الحقيقية حتى يقرأها برنامج الـ CAM كفتحة واحدة نظيفة
+            let keywayPath = '';
+            if (includeKeyway) {
+                const R = holeR;
+                const circleCenterY = cy - holeR * 0.5; // مركز الدائرة (الجزء العلوي من ثقب المفتاح)
+                const slotHalfWidth = Math.min(holeR * 0.3, R * 0.9); // نصف عرض الشق، يجب أن يكون أصغر من نصف قطر الدائرة
+                const slotBottomY = circleCenterY + holeR * 1.6; // نهاية الشق للأسفل
+
+                // نقطة التماس: أين يلتقي الخط الرأسي لجانب المستطيل بمحيط الدائرة
+                const dy = Math.sqrt(Math.max(R * R - slotHalfWidth * slotHalfWidth, 0));
+                const tangentY = circleCenterY + dy;
+
+                keywayPath = `
+                    <path d="M ${cx + slotHalfWidth} ${tangentY}
+                             L ${cx + slotHalfWidth} ${slotBottomY}
+                             L ${cx - slotHalfWidth} ${slotBottomY}
+                             L ${cx - slotHalfWidth} ${tangentY}
+                             A ${R} ${R} 0 1 1 ${cx + slotHalfWidth} ${tangentY} Z"
+                          fill="#ffffff" stroke="#10b981" stroke-width="1.2"/>
+                `;
+            } else {
+                keywayPath = `<circle cx="${cx}" cy="${cy}" r="${holeR}" fill="#ffffff" stroke="#10b981" stroke-width="1.2"/>`;
+            }
+
+            // 4 ثقوب تثبيت في الزوايا، بإزاحة ثابتة عن الحواف
+            const offset = Math.max(mountOffset, cornerR + mountR + 1);
+            const mountPositions = [
+                [offset, offset],
+                [width - offset, offset],
+                [offset, height - offset],
+                [width - offset, height - offset]
+            ];
+            const mountHolesSVG = mountPositions.map(([x, y]) =>
+                `<circle cx="${x}" cy="${y}" r="${mountR}" fill="#fff7ed" stroke="#f59e0b" stroke-width="1"/>`
+            ).join('');
+
+            return `
+                <svg id="cutSvg" width="${svgWidth}" height="${svgHeight}" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg" class="border border-indigo-200 rounded">
+                    <!-- جسم القفل الرئيسي (قص خارجي - أحمر) -->
+                    <rect x="0" y="0" width="${width}" height="${height}" rx="${cornerR}" ry="${cornerR}" fill="#e2e8f0" stroke="#ef4444" stroke-width="1.5"/>
+                    <!-- فتحة المفتاح (قص داخلي - أخضر) -->
+                    ${keywayPath}
+                    <!-- ثقوب التثبيت (حفر - برتقالي) -->
+                    ${mountHolesSVG}
+                    <!-- خطوط سنتر مرجعية -->
+                    <line x1="${cx}" y1="0" x2="${cx}" y2="${height}" stroke="#94a3b8" stroke-width="0.4" stroke-dasharray="1,1"/>
+                    <line x1="0" y1="${cy}" x2="${width}" y2="${cy}" stroke="#94a3b8" stroke-width="0.4" stroke-dasharray="1,1"/>
+                </svg>
+            `;
+        }
+
+        // --- 2. محرك تحويل الصور 2D إلى 3D (Three.js) - للمعاينة البصرية فقط، ليس Toolpath ---
+        let scene, camera, renderer, currentMesh, animationFrameId;
+        let storedImgData = null, storedGridSize = 100; // نحتفظ ببيانات الصورة لإعادة استخدامها عند تغيير العمق بدون إعادة بناء المشهد بالكامل
+
+        function disposeCurrentScene() {
+            if (animationFrameId) {
+                cancelAnimationFrame(animationFrameId);
+                animationFrameId = null;
+            }
+            if (currentMesh) {
+                currentMesh.geometry.dispose();
+                currentMesh.material.dispose();
+                currentMesh = null;
+            }
+            if (renderer) {
+                renderer.dispose();
+                renderer = null;
+            }
+        }
+
+        function generate3DFromImage() {
+            const fileInput = document.getElementById('imageInput');
+            if (!fileInput.files[0]) {
+                alert('يرجى اختيار صورة أولاً لتوليد المجسم!');
+                return;
+            }
+
+            const card3D = document.getElementById('view3DCard');
+            const container = document.getElementById('canvas3DContainer');
+            card3D.classList.remove('hidden');
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const img = new Image();
+                img.src = e.target.result;
+                img.onload = function() {
+                    const canvas = document.createElement('canvas');
+                    const ctx = canvas.getContext('2d');
+                    const w = storedGridSize, h = storedGridSize;
+                    canvas.width = w;
+                    canvas.height = h;
+                    ctx.drawImage(img, 0, 0, w, h);
+
+                    // نخزّن بيانات السطوع والقماش (canvas/texture) لإعادة استخدامها لاحقاً عند تحريك شريط العمق فقط
+                    storedImgData = ctx.getImageData(0, 0, w, h).data;
+
+                    // نتخلص من أي مشهد/رندرر سابق قبل إنشاء واحد جديد لتفادي تسريب الذاكرة
+                    disposeCurrentScene();
+                    container.innerHTML = '';
+
+                    scene = new THREE.Scene();
+                    scene.background = new THREE.Color(0x0f172a);
+
+                    camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 1000);
+                    camera.position.set(0, -120, 100);
+                    camera.lookAt(0, 0, 0);
+
+                    renderer = new THREE.WebGLRenderer({ antialias: true });
+                    renderer.setSize(container.clientWidth, container.clientHeight);
+                    container.appendChild(renderer.domElement);
+
+                    const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+                    scene.add(ambientLight);
+                    const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+                    dirLight.position.set(50, 50, 100);
+                    scene.add(dirLight);
+
+                    const geometry = new THREE.PlaneGeometry(80, 80, w - 1, h - 1);
+                    applyHeightmapToGeometry(geometry, storedImgData);
+
+                    const texture = new THREE.CanvasTexture(canvas);
+                    const material = new THREE.MeshStandardMaterial({
+                        map: texture,
+                        metalness: 0.2,
+                        roughness: 0.5,
+                        wireframe: false
+                    });
+
+                    currentMesh = new THREE.Mesh(geometry, material);
+                    scene.add(currentMesh);
+
+                    function animate() {
+                        animationFrameId = requestAnimationFrame(animate);
+                        if (currentMesh) currentMesh.rotation.z += 0.005;
+                        renderer.render(scene, camera);
+                    }
+                    animate();
+                };
+            };
+            reader.readAsDataURL(fileInput.files[0]);
+        }
+
+        // يحسب ارتفاع كل نقطة في الشبكة بناءً على سطوع البكسل المقابل وقيمة العمق الحالية
+        function applyHeightmapToGeometry(geometry, imgData) {
+            const pos = geometry.attributes.position;
+            const depthFactor = parseFloat(document.getElementById('depthRange').value) || 10;
+            for (let i = 0; i < pos.count; i++) {
+                const r = imgData[i * 4];
+                const g = imgData[i * 4 + 1];
+                const b = imgData[i * 4 + 2];
+                const brightness = (r + g + b) / 3;
+                pos.setZ(i, (brightness / 255) * depthFactor);
+            }
+            pos.needsUpdate = true;
+            geometry.computeVertexNormals();
+        }
+
+        // عند تحريك شريط العمق: نحدّث ارتفاعات الشبكة الحالية فقط بدون إعادة بناء المشهد/الرندرر بالكامل
+        function update3DDepth() {
+            if (currentMesh && storedImgData) {
+                applyHeightmapToGeometry(currentMesh.geometry, storedImgData);
+            }
+        }
+
+        // --- 3. القوالب الجاهزة (فئات عامة، غير مرتبطة بأي علامة تجارية) ---
+        const presets = {
+            light:  { title: 'قفل خفيف (أبواب داخلية)', width: 50, height: 80, hole: 6, corner: 5, notes: 'قالب ابتدائي عام لأبواب داخلية خفيفة - راجع المقاس الفعلي قبل التصنيع' },
+            medium: { title: 'قفل متوسط (أبواب رئيسية)', width: 65, height: 100, hole: 10, corner: 8, notes: 'قالب ابتدائي عام لأبواب رئيسية - راجع المقاس الفعلي قبل التصنيع' },
+            heavy:  { title: 'قفل ثقيل (بوابات / صناعي)', width: 75, height: 110, hole: 12, corner: 12, notes: 'قالب ابتدائي عام للاستخدام الصناعي أو البوابات - راجع المقاس الفعلي قبل التصنيع' }
+        };
+
+        function applyPreset(key) {
+            const p = presets[key];
+            if (!p) return;
+            document.getElementById('lockTitle').value = p.title;
+            document.getElementById('lockWidth').value = p.width;
+            document.getElementById('lockHeight').value = p.height;
+            document.getElementById('holeRadius').value = p.hole;
+            document.getElementById('cornerRadius').value = p.corner;
+            document.getElementById('lockNotes').value = p.notes;
+            updatePreview();
+        }
+
+        // --- 4. حفظ واسترجاع المشاريع (LocalStorage) + تصدير/استيراد JSON كنسخة احتياطية قابلة للنقل ---
+        function currentProjectData() {
+            return {
+                title: document.getElementById('lockTitle').value,
+                width: document.getElementById('lockWidth').value,
+                height: document.getElementById('lockHeight').value,
+                holeRadius: document.getElementById('holeRadius').value,
+                cornerRadius: document.getElementById('cornerRadius').value,
+                mountHoleRadius: document.getElementById('mountHoleRadius').value,
+                mountHoleOffset: document.getElementById('mountHoleOffset').value,
+                includeKeyway: document.getElementById('includeKeyway').checked,
+                notes: document.getElementById('lockNotes').value,
+                savedAt: new Date().toLocaleString('ar-SA')
+            };
+        }
+
+        function applyProjectData(proj) {
+            document.getElementById('lockTitle').value = proj.title || 'قفل مخصص';
+            document.getElementById('lockWidth').value = proj.width || 60;
+            document.getElementById('lockHeight').value = proj.height || 90;
+            document.getElementById('holeRadius').value = proj.holeRadius || 8;
+            document.getElementById('cornerRadius').value = proj.cornerRadius || 10;
+            document.getElementById('mountHoleRadius').value = proj.mountHoleRadius || 3;
+            document.getElementById('mountHoleOffset').value = proj.mountHoleOffset || 8;
+            document.getElementById('includeKeyway').checked = proj.includeKeyway !== false;
+            document.getElementById('lockNotes').value = proj.notes || '';
+            updatePreview();
+        }
+
+        function saveProject() {
+            try {
+                const projectData = currentProjectData();
+                let projects = JSON.parse(localStorage.getItem('cnc_projects') || '[]');
+                projects.push(projectData);
+                localStorage.setItem('cnc_projects', JSON.stringify(projects));
+                alert('تم حفظ المشروع بنجاح في هذا المتصفح!');
+            } catch (err) {
+                alert('تعذر الحفظ محلياً في هذه البيئة. استخدم زر "تصدير JSON" بدلاً من ذلك لحفظ نسخة على جهازك.');
+            }
+        }
+
+        function openLoadModal() {
+            const listContainer = document.getElementById('projectList');
+            listContainer.innerHTML = '';
+            let projects = [];
+            try {
+                projects = JSON.parse(localStorage.getItem('cnc_projects') || '[]');
+            } catch (err) {
+                listContainer.innerHTML = '<p class="text-sm text-red-500 text-center py-4">التخزين المحلي غير متاح في هذه البيئة. استخدم "استيراد JSON".</p>';
+                document.getElementById('loadModal').classList.remove('hidden');
+                return;
+            }
+
+            if (projects.length === 0) {
+                listContainer.innerHTML = '<p class="text-sm text-slate-500 text-center py-4">لا توجد مشاريع محفوظة.</p>';
+            } else {
+                projects.forEach((proj, idx) => {
+                    const item = document.createElement('div');
+                    item.className = 'p-3 border rounded-lg hover:bg-slate-50 flex justify-between items-center';
+                    item.innerHTML = `
+                        <div>
+                            <div class="font-bold text-sm">${proj.title}</div>
+                            <div class="text-xs text-slate-400">${proj.savedAt}</div>
+                        </div>
+                        <button onclick="loadProject(${idx})" class="bg-indigo-600 text-white text-xs px-3 py-1 rounded">تحميل</button>
+                    `;
+                    listContainer.appendChild(item);
+                });
+            }
+            document.getElementById('loadModal').classList.remove('hidden');
+        }
+
+        function loadProject(index) {
+            const projects = JSON.parse(localStorage.getItem('cnc_projects') || '[]');
+            const proj = projects[index];
+            if (proj) {
+                applyProjectData(proj);
+                closeLoadModal();
+            }
+        }
+
+        function closeLoadModal() {
+            document.getElementById('loadModal').classList.add('hidden');
+        }
+
+        // تصدير/استيراد المشروع كملف JSON — يعمل في أي بيئة، ونسخة احتياطية قابلة للنقل بين الأجهزة
+        function exportProjectFile() {
+            const data = currentProjectData();
+            const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `${data.title || 'lock_project'}.json`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+        }
+
+        function importProjectFile(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const proj = JSON.parse(e.target.result);
+                    applyProjectData(proj);
+                } catch (err) {
+                    alert('ملف JSON غير صالح.');
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        // --- 5. تصدير PDF المتقدم ---
+        function exportToPDF() {
+            const element = document.getElementById('pdfArea');
+            const opt = {
+                margin:       0.5,
+                filename:     `${document.getElementById('lockTitle').value}_workshop_plan.pdf`,
+                image:        { type: 'jpeg', quality: 0.98 },
+                html2canvas:  { scale: 2 },
+                jsPDF:        { unit: 'in', format: 'a4', orientation: 'portrait' }
+            };
+            html2pdf().set(opt).from(element).save();
+        }
+
+        // --- 6. تصدير ملف القص (SVG) ---
+        function downloadCutFile() {
+            const svgData = document.getElementById('svgContainer').innerHTML;
+            const blob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `${document.getElementById('lockTitle').value}_cutfile.svg`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+        }
+
+        // --- 7. تحميل رابط مكتبة خارجية — مقيّد بنطاقات CDN موثوقة فقط لمنع تنفيذ كود غير موثوق (XSS/RCE) ---
+        const TRUSTED_CDN_HOSTS = [
+            'cdnjs.cloudflare.com',
+            'cdn.jsdelivr.net',
+            'unpkg.com',
+            'ajax.googleapis.com'
+        ];
+
+        function loadExternalLibrary() {
+            const url = document.getElementById('libUrl').value.trim();
+            const status = document.getElementById('libStatus');
+
+            if (!url) {
+                status.innerText = 'يرجى إدخال رابط المكتبة.';
+                status.className = 'text-xs text-red-500';
+                return;
+            }
+
+            let parsed;
+            try {
+                parsed = new URL(url);
+            } catch (err) {
+                status.innerText = 'الرابط غير صالح.';
+                status.className = 'text-xs text-red-500';
+                return;
+            }
+
+            if (parsed.protocol !== 'https:') {
+                status.innerText = 'مرفوض: يُسمح فقط بروابط HTTPS.';
+                status.className = 'text-xs text-red-500';
+                return;
+            }
+
+            if (!TRUSTED_CDN_HOSTS.includes(parsed.hostname)) {
+                status.innerText = `مرفوض لأسباب أمنية: النطاق "${parsed.hostname}" غير موثوق. النطاقات المسموحة: ${TRUSTED_CDN_HOSTS.join(', ')}`;
+                status.className = 'text-xs text-red-500';
+                return;
+            }
+
+            const script = document.createElement('script');
+            script.src = parsed.href;
+            script.onload = () => {
+                status.innerText = 'تم ربط المكتبة بنجاح!';
+                status.className = 'text-xs text-emerald-600 font-bold';
+            };
+            script.onerror = () => {
+                status.innerText = 'فشل تحميل المكتبة، تأكد من الرابط.';
+                status.className = 'text-xs text-red-500';
+            };
+            document.head.appendChild(script);
+        }
+
+        // التهيئة الابتدائية
+        updatePreview();
+    </script>
+</body>
+</html>
